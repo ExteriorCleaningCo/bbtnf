@@ -560,7 +560,7 @@ function renderHome(){
   }
 
   const tn = weekRows(nextDate()), tk = Object.keys(tn);
-  if(tk.length && !st.complete){
+  if(tk.length && !st.complete && (league.weeks[nextDate()] || {}).published){
     const tcol = team => '<div class="card tcol ' + team + '"><div class="tc-head">' + (team === 'reds' ? 'REDS' : 'WHITES') + '</div>' +
       tk.filter(k => tn[k].t === team).sort((a, b) => tn[a].n.localeCompare(tn[b].n)).map(k => '<div class="tc-p"><span>' + esc(tn[k].n) + '</span></div>').join('') + '</div>';
     h += '<div class="section-title">Teams for ' + esc(fmtDate(nextDate())) + '</div><div class="teamsrow">' + tcol('reds') + tcol('whites') + '</div>';
@@ -781,6 +781,10 @@ function pickHtml(){
   let h = '<div class="field"><label for="feeDate">Match night</label><input type="date" id="feeDate" value="' + esc(feeDate) + '"></div>' +
     '<div class="sumrow"><div class="sum"><b>' + nR + '</b><span>Reds</span></div><div class="sum"><b>' + nW + '</b><span>Whites</span></div><div class="sum"><b>' + Object.keys(av).filter(k => av[k].s === 'in').length + '</b><span>Said in</span></div></div>' +
     '<div class="hint" style="margin:0 0 10px">Anyone who says In on the Availability tab is added automatically to their usual team. Tap Reds, Whites or Off to change it for this night. Everyone picked shows in Match fees.</div>';
+  const pub = !!(league.weeks[feeDate] || {}).published;
+  h += '<div class="card" style="box-shadow:none;border:1.5px solid ' + (pub ? '#1B8A3E' : 'var(--line)') + ';margin:0 0 12px"><div style="font-weight:600;margin-bottom:4px">' + (pub ? '✅ Published' : '🔒 Not published yet') + '</div>' +
+    '<div class="muted small" style="margin-bottom:10px">' + (pub ? 'Players can see these teams on the Home tab. Any change you make now shows straight away.' : 'Only admins can see these teams. Players won\'t see them on Home until you publish.') + '</div>' +
+    '<button class="btn ' + (pub ? 'ghost' : 'red') + ' full" data-act="' + (pub ? 'unpublish' : 'publish') + '">' + (pub ? 'Unpublish (hide from players)' : 'Publish teams to Home') + '</button></div>';
   const order = { in:0, maybe:1, '':2, out:3 };
   const ps = league.players.slice().sort((a, b) => (order[(av[a.id] || {}).s || ''] - order[(av[b.id] || {}).s || '']) || a.name.localeCompare(b.name));
   if(!ps.length) return h + '<div class="muted small" style="margin-top:12px">Add players first.</div>';
@@ -1175,16 +1179,18 @@ document.addEventListener('click', async e => {
     case 'enablePush': await enablePush(); break;
     case 'disablePush': await disablePush(); break;
     case 'toggleAuto': await mutate(cur => { cur.autoNotify = !cur.autoNotify; }); break;
-    case 'notifyTeams': {
-      const wk = weekRows(feeDate), ids = t => Object.keys(wk).filter(k => wk[k].t === t);
-      if(!Object.keys(wk).length){ toast('Pick the teams first'); break; }
-      const day = fmtDate(feeDate);
-      askConfirm('Tell ' + Object.keys(wk).length + ' players their team for ' + day + '?', async () => {
-        sentToast(await sendPush([
-          { pids:ids('reds'), title:'Teams are picked ⚽', body:'You\'re on the REDS for ' + day + '.', tag:'teams' },
-          { pids:ids('whites'), title:'Teams are picked ⚽', body:'You\'re on the WHITES for ' + day + '.', tag:'teams' }]));
-      }); break;
+    case 'notifyTeams': sendTeamsPush(); break;
+    case 'publish': {
+      const wk = weekRows(feeDate); if(!Object.keys(wk).length){ toast('Pick some players first'); break; }
+      const date = feeDate;
+      if(await mutate(cur => { const w = cur.weeks[date]; if(!w || !Object.keys(w.rows || {}).length) return 'abort'; w.published = true; })){
+        toast('Teams published ✅');
+        const any = league.players.some(p => ((league.members[p.id] || {}).push || []).length);
+        if(any) askConfirm('Teams are on Home now. Also tell the players their team by notification?', () => sendTeamsPush(true));
+      }
+      break;
     }
+    case 'unpublish': { const date = feeDate; if(await mutate(cur => { if(cur.weeks[date]) cur.weeks[date].published = false; })) toast('Teams hidden from players'); break; }
     case 'notifyNudge': {
       const date = nextDate(), av = availBy[date] || {};
       const pids = league.players.filter(p => !av[p.id]).map(p => p.id);
@@ -1490,6 +1496,15 @@ function footHtml(){
     else h += '<div style="margin-top:12px"><button class="btn sm" data-act="enablePush">🔔 Turn on notifications</button></div>';
   }
   return h;
+}
+function sendTeamsPush(skipConfirm){
+  const wk = weekRows(feeDate), ids = t => Object.keys(wk).filter(k => wk[k].t === t);
+  if(!Object.keys(wk).length){ toast('Pick the teams first'); return; }
+  const day = fmtDate(feeDate);
+  const go = async () => sentToast(await sendPush([
+    { pids:ids('reds'), title:'Teams are picked ⚽', body:'You\'re on the REDS for ' + day + '.', tag:'teams' },
+    { pids:ids('whites'), title:'Teams are picked ⚽', body:'You\'re on the WHITES for ' + day + '.', tag:'teams' }]));
+  if(skipConfirm) go(); else askConfirm('Tell ' + Object.keys(wk).length + ' players their team for ' + day + '?', go);
 }
 function notifyHtml(){
   const mem = league.members, ps = league.players.slice().sort(byName);

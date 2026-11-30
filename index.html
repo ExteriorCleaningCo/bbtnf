@@ -671,8 +671,19 @@ async function seedAwards(){
     cur.voting.seeded = true;
   });
 }
-function nameOf(pid){ if(!pid) return 'Unknown (voted before names were recorded)'; const p = league.players.find(x => x.id === pid); return p ? p.name : '(removed)'; }
+let orphanNote = '';
+function resolvedBallots(){
+  const vt = league.voting, seen = {};
+  vt.ballots.forEach(b => { if(b._by) seen[b._by] = true; });
+  const orphanVoters = Object.keys(vt.voted).filter(k => vt.voted[k] && !seen[k]);
+  const orphanBallots = vt.ballots.filter(b => !b._by);
+  orphanNote = orphanVoters.map(k => nameOf(k)).sort().join(' or ');
+  if(orphanBallots.length === 1 && orphanVoters.length === 1) return vt.ballots.map(b => b._by ? b : Object.assign({}, b, { _by:orphanVoters[0] }));
+  return vt.ballots;
+}
+function nameOf(pid){ if(!pid) return orphanNote ? 'Unknown (one of: ' + orphanNote + ')' : 'Unknown (voted before names were recorded)'; const p = league.players.find(x => x.id === pid); return p ? p.name : '(removed)'; }
 function votingResultsHtml(){
+  const ballots = resolvedBallots();
   const vt = league.voting, total = league.players.length, done = league.players.filter(p => vt.voted[p.id]);
   let h = '';
   h += '<div class="muted small" style="margin:6px 0;font-weight:600">TURNOUT: ' + done.length + ' of ' + total + ' voted</div>';
@@ -680,12 +691,12 @@ function votingResultsHtml(){
   if(not.length && done.length) h += '<div class="hint" style="margin-bottom:10px">Not voted yet: ' + not.map(p => esc(p.name)).join(', ') + '</div>';
   h += '<div class="muted small" style="margin:10px 0 6px;font-weight:600">RESULTS</div>';
   h += vt.cats.map(c => {
-    const cnt = {}, by = {}; vt.ballots.forEach(b => { if(b[c.id]){ cnt[b[c.id]] = (cnt[b[c.id]] || 0) + 1; (by[b[c.id]] = by[b[c.id]] || []).push(nameOf(b._by)); } });
+    const cnt = {}, by = {}; ballots.forEach(b => { if(b[c.id]){ cnt[b[c.id]] = (cnt[b[c.id]] || 0) + 1; (by[b[c.id]] = by[b[c.id]] || []).push(nameOf(b._by)); } });
     const list = Object.keys(cnt).map(pid => ({ n:nameOf(pid), v:cnt[pid], by:by[pid].sort() })).sort((a,b) => b.v - a.v || a.n.localeCompare(b.n));
     return '<div style="margin-bottom:14px"><div style="font-weight:600">' + esc(c.name) + '</div>' + (list.length ? list.map(x => '<div class="adminrow" style="padding:6px 0;align-items:flex-start"><div><div>' + esc(x.n) + '</div><div class="muted small">from ' + x.by.map(esc).join(', ') + '</div></div><b>' + x.v + '</b></div>').join('') : '<div class="muted small">No votes yet.</div>') + '</div>';
   }).join('') || '<div class="muted small">Add some awards first.</div>';
   h += '<div class="muted small" style="margin:14px 0 6px;font-weight:600">WHO VOTED FOR WHO</div>';
-  const voters = vt.ballots.slice().sort((a, b) => nameOf(a._by).localeCompare(nameOf(b._by)));
+  const voters = ballots.slice().sort((a, b) => nameOf(a._by).localeCompare(nameOf(b._by)));
   h += voters.length ? voters.map(b => '<div style="margin-bottom:10px"><div style="font-weight:600">' + esc(nameOf(b._by)) + '</div>' +
     vt.cats.map(c => '<div class="muted small">' + esc(c.name) + ': <span style="color:var(--ink)">' + (b[c.id] ? esc(nameOf(b[c.id])) : '—') + '</span></div>').join('') + '</div>').join('') : '<div class="muted small">No votes yet.</div>';
   return h;

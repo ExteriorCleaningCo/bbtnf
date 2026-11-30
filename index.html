@@ -708,17 +708,18 @@ function votingResultsHtml(){
         (hideVoters ? '' : '<div class="muted small" style="margin-top:3px">from ' + x.by.map(esc).join(', ') + '</div>') + '</div>').join('') : '<div class="muted small">No votes yet.</div>') + '</div>';
   }).join('') || '<div class="muted small">Add some awards first.</div>';
   if(hideVoters) return h + '<div class="hint">Who voted for who is hidden. Tap the button at the top to show it and edit votes.</div>';
+  const whoOptsFn = sel => '<option value="">Who?</option>' + league.players.slice().sort(byName).map(p => '<option value="' + esc(p.id) + '"' + (sel === p.id ? ' selected' : '') + '>' + esc(p.name) + ((vt.voted[p.id] && !ballots.some(b => b._by === p.id)) ? ' ✓' : '') + '</option>').join('');
   // who voted for who: compact grid
   const voters = ballots.map((b, idx) => ({ b:b, idx:idx })).sort((a, c) => nameOf(a.b._by).localeCompare(nameOf(c.b._by)));
   const cols = 'display:grid;grid-template-columns:minmax(0,1.15fr) repeat(' + Math.max(1, vt.cats.length) + ',minmax(0,1fr));gap:4px;align-items:start;padding:8px 0;border-bottom:1px solid var(--line);font-size:12px;overflow-wrap:anywhere';
   h += '<div class="section-title">Who voted for who</div><div class="card">';
   h += '<div style="' + cols + ';font-size:9px;font-weight:600;color:var(--muted);text-transform:uppercase;overflow-wrap:normal"><span>Voter</span>' + vt.cats.map(c => '<span>' + esc(shortAward(c.name)) + '</span>').join('') + '</div>';
-  h += voters.length ? voters.map(v => '<div style="' + cols + '"><b>' + esc(nameOf(v.b._by)) + '</b>' + vt.cats.map(c => '<span>' + (v.b[c.id] ? esc(nameOf(v.b[c.id])) : '—') + '</span>').join('') + '</div>').join('') : '<div class="muted small" style="padding-top:8px">No votes yet.</div>';
+  h += voters.length ? voters.map(v => '<div style="' + cols + '">' + ((vt.ballots[v.idx] || {})._by ? '<b>' + esc(nameOf(v.b._by)) + '</b>' : '<select class="f vwho" data-idx="' + v.idx + '" style="padding:6px 2px;font-size:12px;border-color:#C8102E">' + whoOptsFn(v.b._by) + '</select>') + vt.cats.map(c => '<span>' + (v.b[c.id] ? esc(nameOf(v.b[c.id])) : '—') + '</span>').join('') + '</div>').join('') : '<div class="muted small" style="padding-top:8px">No votes yet.</div>';
   h += '</div>';
   // voted flag but no vote on record
   const attributed = {}; ballots.forEach(b => { if(b._by) attributed[b._by] = true; });
   const lone = league.players.filter(p => vt.voted[p.id] && !attributed[p.id]);
-  if(lone.length && voters.some(v => !v.b._by)) h += '<div class="warn">Some votes have no name on them (cast before names were recorded). Open "Edit votes" below and pick who cast each one.</div>';
+  if(lone.length && voters.some(v => !v.b._by)) h += '<div class="warn">Some votes have no name on them (cast before names were recorded). Tap <b>Who?</b> in the red boxes in the table above and pick who cast each one (names with ✓ have voted but have no vote matched yet).</div>';
   else if(lone.length) h += '<div class="warn">Marked as voted but no vote found for: ' + lone.map(p => esc(p.name) + ' <button class="linkbtn" data-act="freeVoter" data-pid="' + esc(p.id) + '">let them vote again</button>').join(', ') + '</div>';
   // edit
   const opts = sel => '<option value="">No vote</option>' + league.players.slice().sort(byName).map(p => '<option value="' + esc(p.id) + '"' + (sel === p.id ? ' selected' : '') + '>' + esc(p.name) + '</option>').join('');

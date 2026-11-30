@@ -628,41 +628,51 @@ function statsHtml(){
 }
 let ballot = {}, ballotStep = 0;
 function voteYear(){ return new Date().getFullYear(); }
-function renderVoting(){
-  const el = $('#votingBody'); if(!el) return;
-  const title = voteYear() + ' BBTNF Awards Voting';
-  if(!league){ el.innerHTML = loaded ? emptyLeague() : '<div class="empty">Loading…</div>'; return; }
-  const vt = league.voting;
-  if(!vt.open){ el.innerHTML = '<div class="card empty" style="padding:48px 16px"><b>' + title + '</b>Coming soon</div>'; return; }
-  const me = meId();
-  if(!me){ el.innerHTML = '<div class="card empty"><b>' + title + '</b>Sign in with your name to vote.<div style="margin-top:14px"><button class="btn red" data-act="openGate">Sign in</button></div></div>'; return; }
-  if(vt.voted[me]){ el.innerHTML = '<div class="card empty" style="padding:40px 16px"><b>' + title + '</b>✅ Thanks, your vote is in. Votes are secret.</div>'; return; }
-  if(!vt.cats.length){ el.innerHTML = '<div class="card empty"><b>' + title + '</b>Voting is open but no awards have been set up yet.</div>'; return; }
-  const noms = league.players.filter(p => p.id !== me).sort(byName);
-  const n = vt.cats.length, i = Math.min(ballotStep, n - 1), c = vt.cats[i], last = i === n - 1;
-  let h = '<div class="card"><div class="muted small" style="font-weight:600;letter-spacing:.8px">' + title.toUpperCase() + ' · ' + (i + 1) + ' OF ' + n + '</div>' +
+function ballotHtml(title, noms, preview){
+  const vt = league.voting, n = vt.cats.length, i = Math.min(ballotStep, n - 1), c = vt.cats[i], last = i === n - 1;
+  return '<div class="card"><div class="muted small" style="font-weight:600;letter-spacing:.8px">' + title.toUpperCase() + ' · ' + (i + 1) + ' OF ' + n + '</div>' +
     '<h2 style="margin:10px 0 14px;font-size:24px">' + esc(c.name) + '</h2>' +
     '<select class="f vsel" data-cat="' + esc(c.id) + '"><option value="">Choose a player…</option>' +
     noms.map(p => '<option value="' + esc(p.id) + '"' + (ballot[c.id] === p.id ? ' selected' : '') + '>' + esc(p.name) + '</option>').join('') + '</select>' +
     (i === 0 ? '<p class="muted small" style="margin:12px 0 0">One vote each and it is secret. You can\'t vote for yourself and you can\'t change it once sent.</p>' : '') + '</div>' +
     '<div class="row" style="gap:10px">' + (i > 0 ? '<button class="btn ghost grow" data-act="votePrev">‹ Back</button>' : '') +
-    (last ? '<button class="btn red grow" data-act="castVote">Submit my vote</button>' : '<button class="btn red grow" data-act="voteNext">Next ›</button>') + '</div>';
-  el.innerHTML = h;
+    (last ? (preview ? '<div class="muted small grow" style="text-align:center;padding:12px">Preview only. Voting can\'t be submitted yet.</div>' : '<button class="btn red grow" data-act="castVote">Submit my vote</button>') : '<button class="btn red grow" data-act="voteNext">Next ›</button>') + '</div>';
+}
+function renderVoting(){
+  const el = $('#votingBody'); if(!el) return;
+  const title = voteYear() + ' BBTNF Awards Voting';
+  if(!league){ el.innerHTML = loaded ? emptyLeague() : '<div class="empty">Loading…</div>'; return; }
+  const vt = league.voting, me = meId();
+  const orgLink = organiser ? '' : '<div style="text-align:center;margin-top:26px"><button class="linkbtn" data-act="openOrg">Organiser</button></div>';
+  if(organiser){
+    if(!vt.cats.length) setTimeout(seedAwards, 0);
+    let h = '<div class="card" style="border:1.5px solid #000"><div class="muted small" style="font-weight:600;letter-spacing:.8px">ORGANISER ONLY · PLAYERS CAN\'T SEE THIS</div>' +
+      '<div style="font-weight:600;font-size:17px;margin:8px 0">' + (vt.open ? '🟢 Voting is LIVE' : '🔒 Voting is not live (players see "Coming soon")') + '</div>' +
+      '<button class="btn ' + (vt.open ? 'ghost' : 'red') + ' full" data-act="toggleVote">' + (vt.open ? 'Close voting' : 'Open voting for everyone') + '</button>' +
+      '<div style="margin-top:14px">' + votingResultsHtml() + '</div></div>';
+    const canVote = vt.open && me && !vt.voted[me];
+    if(vt.open && me && vt.voted[me]) h += '<div class="card empty"><b>' + title + '</b>✅ Your own vote is in.</div>';
+    else if(!vt.cats.length) h += '<div class="card empty"><b>No awards yet</b>Adding them now…</div>';
+    else h += '<div class="section-title">' + (canVote ? 'Your ballot' : 'Preview of what players will see') + '</div>' + ballotHtml(title, league.players.filter(p => p.id !== me).sort(byName), !canVote);
+    el.innerHTML = h; return;
+  }
+  if(!vt.open){ el.innerHTML = '<div class="card empty" style="padding:48px 16px"><b>' + title + '</b>Coming soon</div>' + orgLink; return; }
+  if(!me){ el.innerHTML = '<div class="card empty"><b>' + title + '</b>Sign in with your name to vote.<div style="margin-top:14px"><button class="btn red" data-act="openGate">Sign in</button></div></div>' + orgLink; return; }
+  if(vt.voted[me]){ el.innerHTML = '<div class="card empty" style="padding:40px 16px"><b>' + title + '</b>✅ Thanks, your vote is in. Votes are secret.</div>' + orgLink; return; }
+  if(!vt.cats.length){ el.innerHTML = '<div class="card empty"><b>' + title + '</b>Voting is open but no awards have been set up yet.</div>' + orgLink; return; }
+  el.innerHTML = ballotHtml(title, league.players.filter(p => p.id !== me).sort(byName), false) + orgLink;
 }
 async function seedAwards(){
-  if(!organiser || !league || adminSection !== 'voting' || league.voting.seeded || league.voting.cats.length) return;
+  if(!organiser || !league || league.voting.seeded || league.voting.cats.length) return;
   await mutate(cur => {
     if(cur.voting.seeded || cur.voting.cats.length) return 'abort';
     ['Headloss 2026', 'Fair Play Award 2026', 'Most Improved Player 2026', 'Players Player 2026'].forEach(nm => cur.voting.cats.push({ id:uid(), name:nm }));
     cur.voting.seeded = true;
   });
 }
-function votingAdminHtml(){
+function votingResultsHtml(){
   const vt = league.voting, total = league.players.length, done = league.players.filter(p => vt.voted[p.id]);
-  let h = '<div class="hint" style="margin-bottom:10px">Only the organiser can see this. While voting is closed the Voting tab says "Coming soon".</div>' +
-    '<button class="btn ' + (vt.open ? 'ghost' : 'red') + ' full" data-act="toggleVote">' + (vt.open ? 'Close voting' : 'Open voting') + '</button>' +
-    '<div class="muted small" style="margin:14px 0 6px;font-weight:600">AWARDS</div><div id="vcRows">' + vt.cats.map(c => '<div class="adminrow"><span>' + esc(c.name) + '</span><button class="linkbtn" data-act="delVcat" data-id="' + esc(c.id) + '">✕</button></div>').join('') + '</div>' +
-    '<div class="row" style="margin:10px 0 16px"><input type="text" id="vcatName" class="grow" placeholder="New award e.g. Player of the Year" maxlength="40"><button class="btn sm" data-act="addVcat">Add</button></div>';
+  let h = '';
   h += '<div class="muted small" style="margin:6px 0;font-weight:600">TURNOUT: ' + done.length + ' of ' + total + ' voted</div>';
   const not = league.players.filter(p => !vt.voted[p.id]).sort(byName);
   if(not.length && done.length) h += '<div class="hint" style="margin-bottom:10px">Not voted yet: ' + not.map(p => esc(p.name)).join(', ') + '</div>';
@@ -672,6 +682,15 @@ function votingAdminHtml(){
     const list = Object.keys(cnt).map(pid => ({ n:(league.players.find(p => p.id === pid) || { name:'(removed)' }).name, v:cnt[pid] })).sort((a,b) => b.v - a.v || a.n.localeCompare(b.n));
     return '<div style="margin-bottom:12px"><div style="font-weight:600">' + esc(c.name) + '</div>' + (list.length ? list.map(x => '<div class="adminrow" style="padding:6px 0"><span>' + esc(x.n) + '</span><b>' + x.v + '</b></div>').join('') : '<div class="muted small">No votes yet.</div>') + '</div>';
   }).join('') || '<div class="muted small">Add some awards first.</div>';
+  return h;
+}
+function votingAdminHtml(){
+  const vt = league.voting, total = league.players.length, done = league.players.filter(p => vt.voted[p.id]);
+  let h = '<div class="hint" style="margin-bottom:10px">Only the organiser can see this. While voting is closed the Voting tab says "Coming soon".</div>' +
+    '<button class="btn ' + (vt.open ? 'ghost' : 'red') + ' full" data-act="toggleVote">' + (vt.open ? 'Close voting' : 'Open voting') + '</button>' +
+    '<div class="muted small" style="margin:14px 0 6px;font-weight:600">AWARDS</div><div id="vcRows">' + vt.cats.map(c => '<div class="adminrow"><span>' + esc(c.name) + '</span><button class="linkbtn" data-act="delVcat" data-id="' + esc(c.id) + '">✕</button></div>').join('') + '</div>' +
+    '<div class="row" style="margin:10px 0 16px"><input type="text" id="vcatName" class="grow" placeholder="New award e.g. Player of the Year" maxlength="40"><button class="btn sm" data-act="addVcat">Add</button></div>';
+  h += votingResultsHtml();
   h += '<button class="btn ghost sm full" data-act="resetVotes" style="margin-top:8px">Clear all votes</button>';
   return h;
 }
@@ -1228,6 +1247,7 @@ document.addEventListener('click', async e => {
       const t = ($('#notifText').value || '').trim(); if(!t){ toast('Type a message'); break; }
       askConfirm('Send this to everyone?', async () => { const j = await sendPush([{ title:'BBTNF', body:t }]); sentToast(j); if(j){ notifDraft = ''; renderAdmin(true); } }); break;
     }
+    case 'openOrg': gateOpen = true; gateStep = 'organiser'; renderGate(true); applyChrome(); break;
     case 'voteNext': ballotStep++; renderVoting(); break;
     case 'votePrev': ballotStep = Math.max(0, ballotStep - 1); renderVoting(); break;
     case 'statscope': statScope = b.dataset.v; renderAdmin(true); break;

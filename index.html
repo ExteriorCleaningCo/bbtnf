@@ -626,7 +626,7 @@ function statsHtml(){
   h += '<div class="hint" style="margin-top:10px">P played · W won · D drawn · L lost · Win% of games played · ⚽ goals. Games come from the teams picked each week in Pick teams.</div>';
   return h;
 }
-let ballot = {}, ballotStep = 0;
+let ballot = {}, ballotStep = 0, voteAs = '';
 function voteYear(){ return new Date().getFullYear(); }
 function ballotHtml(title, noms, preview){
   const vt = league.voting, n = vt.cats.length, i = Math.min(ballotStep, n - 1), c = vt.cats[i], last = i === n - 1;
@@ -651,10 +651,14 @@ function renderVoting(){
       '<button class="btn ' + (vt.open ? 'ghost' : 'red') + ' full" data-act="toggleVote">' + (vt.open ? 'Close voting' : 'Open voting for everyone') + '</button>' +
       '<div class="muted small" style="margin-top:12px">' + league.players.filter(p => vt.voted[p.id]).length + ' of ' + league.players.length + ' have voted. Results are only in Admin → Voting.</div>' +
       '<button class="btn ghost full" style="margin-top:10px" data-act="openVoteAdmin">See results in Admin</button></div>';
-    const canVote = vt.open && me && !vt.voted[me];
-    if(vt.open && me && vt.voted[me]) h += '<div class="card empty"><b>' + title + '</b>✅ Your own vote is in.</div>';
-    else if(!vt.cats.length) h += '<div class="card empty"><b>No awards yet</b>Adding them now…</div>';
-    else h += '<div class="section-title">' + (canVote ? 'Your ballot' : 'Preview of what players will see') + '</div>' + ballotHtml(title, league.players.filter(p => p.id !== me).sort(byName), !canVote);
+    if(voteAs && (vt.voted[voteAs] || !league.players.some(p => p.id === voteAs))) voteAs = '';
+    if(!voteAs && me && !vt.voted[me]) voteAs = me;
+    const left = league.players.filter(p => !vt.voted[p.id]).sort(byName);
+    h += '<div class="card"><div style="font-weight:600;margin-bottom:8px">Vote as</div><select class="f" id="voteAs"><option value="">Choose who you\'re voting as…</option>' +
+      left.map(p => '<option value="' + esc(p.id) + '"' + (voteAs === p.id ? ' selected' : '') + '>' + esc(p.name) + '</option>').join('') + '</select>' +
+      '<div class="muted small" style="margin-top:8px">As organiser you can vote for anyone, including the person you vote as. Each name can only vote once.</div></div>';
+    if(!vt.cats.length) h += '<div class="card empty"><b>No awards yet</b>Adding them now…</div>';
+    else h += '<div class="section-title">' + (voteAs ? 'Ballot' : 'Preview of what players will see') + '</div>' + ballotHtml(title, league.players.slice().sort(byName), !voteAs);
     el.innerHTML = h; return;
   }
   if(!vt.open){ el.innerHTML = '<div class="card empty" style="padding:48px 16px"><b>' + title + '</b>Coming soon</div>' + orgLink; return; }
@@ -1291,16 +1295,17 @@ document.addEventListener('click', async e => {
     case 'delVcat': if(!organiser) break; await mutate(cur => { cur.voting.cats = cur.voting.cats.filter(c => c.id !== b.dataset.id); }); break;
     case 'resetVotes': if(!organiser) break; askConfirm('Clear ALL votes? Everyone can vote again.', async () => { if(await mutate(cur => { cur.voting.ballots = []; cur.voting.voted = {}; })){ ballot = {}; ballotStep = 0; toast('Votes cleared'); } }); break;
     case 'castVote': {
-      const me = meId(); if(!me) break;
+      const me = organiser ? voteAs : meId(); if(!me){ toast('Choose who you are voting as'); break; }
+      const isOrg = organiser;
       if(!Object.values(ballot).some(v => v)){ toast('Pick at least one person'); break; }
       askConfirm('Send your vote? You can\'t change it afterwards.', async () => {
         const mine = Object.assign({}, ballot);
         const ok = await mutate(cur => {
-          if(!cur.voting.open || cur.voting.voted[me]) return 'abort';
-          const b2 = { _by:me }; cur.voting.cats.forEach(c => { if(mine[c.id] && mine[c.id] !== me) b2[c.id] = mine[c.id]; });
+          if((!cur.voting.open && !isOrg) || cur.voting.voted[me]) return 'abort';
+          const b2 = { _by:me }; cur.voting.cats.forEach(c => { if(mine[c.id] && (isOrg || mine[c.id] !== me)) b2[c.id] = mine[c.id]; });
           cur.voting.ballots.push(b2); cur.voting.voted[me] = true;
         });
-        if(ok){ ballot = {}; ballotStep = 0; toast('Vote sent'); } else if(lastAbort) toast('Voting is closed or you have already voted');
+        if(ok){ ballot = {}; ballotStep = 0; voteAs = ''; toast('Vote sent'); } else if(lastAbort) toast('Voting is closed or you have already voted');
       });
       break;
     }
@@ -1454,6 +1459,7 @@ document.addEventListener('click', async e => {
 });
 document.addEventListener('change', e => {
   if(e.target.classList && e.target.classList.contains('vsel')){ ballot[e.target.dataset.cat] = e.target.value; }
+  if(e.target.id === 'voteAs'){ voteAs = e.target.value; ballot = {}; ballotStep = 0; renderVoting(); }
   if(e.target.classList && e.target.classList.contains('vedit')){ editVote(Number(e.target.dataset.idx), e.target.dataset.cat, e.target.value); }
   if(e.target.id === 'fDate'){ form.date = e.target.value; refreshForm(); }
   if(e.target.id === 'notifText') notifDraft = e.target.value;

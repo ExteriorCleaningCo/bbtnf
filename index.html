@@ -714,7 +714,7 @@ function votingResultsHtml(){
   const cols = 'display:grid;grid-template-columns:minmax(0,1.15fr) repeat(' + Math.max(1, vt.cats.length) + ',minmax(0,1fr));gap:4px;align-items:start;padding:8px 0;border-bottom:1px solid var(--line);font-size:12px;overflow-wrap:anywhere';
   h += '<div class="section-title">Who voted for who</div><div class="card">';
   h += '<div style="' + cols + ';font-size:9px;font-weight:600;color:var(--muted);text-transform:uppercase;overflow-wrap:normal"><span>Voter</span>' + vt.cats.map(c => '<span>' + esc(shortAward(c.name)) + '</span>').join('') + '</div>';
-  h += voters.length ? voters.map(v => '<div style="' + cols + '">' + ((vt.ballots[v.idx] || {})._by ? '<b>' + esc(nameOf(v.b._by)) + '</b>' : '<select class="f vwho" data-idx="' + v.idx + '" style="padding:6px 2px;font-size:12px;border-color:#C8102E">' + whoOptsFn(v.b._by) + '</select>') + vt.cats.map(c => '<span>' + (v.b[c.id] ? esc(nameOf(v.b[c.id])) : '—') + '</span>').join('') + '</div>').join('') : '<div class="muted small" style="padding-top:8px">No votes yet.</div>';
+  h += voters.length ? voters.map(v => '<div style="' + cols + '">' + (v.b._by ? '<b>' + esc(nameOf(v.b._by)) + '</b>' : '<select class="f vwho" data-idx="' + v.idx + '" style="padding:6px 2px;font-size:12px;border-color:#C8102E">' + whoOptsFn(v.b._by) + '</select>') + vt.cats.map(c => '<span>' + (v.b[c.id] ? esc(nameOf(v.b[c.id])) : '—') + '</span>').join('') + '</div>').join('') : '<div class="muted small" style="padding-top:8px">No votes yet.</div>';
   h += '</div>';
   // voted flag but no vote on record
   const attributed = {}; ballots.forEach(b => { if(b._by) attributed[b._by] = true; });

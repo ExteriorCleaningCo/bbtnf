@@ -626,7 +626,7 @@ function statsHtml(){
   h += '<div class="hint" style="margin-top:10px">P played · W won · D drawn · L lost · Win% of games played · ⚽ goals. Games come from the teams picked each week in Pick teams.</div>';
   return h;
 }
-let ballot = {};
+let ballot = {}, ballotStep = 0;
 function voteYear(){ return new Date().getFullYear(); }
 function renderVoting(){
   const el = $('#votingBody'); if(!el) return;
@@ -639,11 +639,23 @@ function renderVoting(){
   if(vt.voted[me]){ el.innerHTML = '<div class="card empty" style="padding:40px 16px"><b>' + title + '</b>✅ Thanks, your vote is in. Votes are secret.</div>'; return; }
   if(!vt.cats.length){ el.innerHTML = '<div class="card empty"><b>' + title + '</b>Voting is open but no awards have been set up yet.</div>'; return; }
   const noms = league.players.filter(p => p.id !== me).sort(byName);
-  let h = '<div class="card"><h2>' + title + '</h2><p class="muted small" style="margin:8px 0 0">One vote per person and it is secret. You can\'t vote for yourself and you can\'t change it once sent.</p></div>';
-  h += vt.cats.map(c => '<div class="card"><div style="font-weight:600;margin-bottom:8px">' + esc(c.name) + '</div><select class="f vsel" data-cat="' + esc(c.id) + '"><option value="">No vote</option>' +
-    noms.map(p => '<option value="' + esc(p.id) + '"' + (ballot[c.id] === p.id ? ' selected' : '') + '>' + esc(p.name) + '</option>').join('') + '</select></div>').join('');
-  h += '<button class="btn red full" data-act="castVote">Submit my vote</button>';
+  const n = vt.cats.length, i = Math.min(ballotStep, n - 1), c = vt.cats[i], last = i === n - 1;
+  let h = '<div class="card"><div class="muted small" style="font-weight:600;letter-spacing:.8px">' + title.toUpperCase() + ' · ' + (i + 1) + ' OF ' + n + '</div>' +
+    '<h2 style="margin:10px 0 14px;font-size:24px">' + esc(c.name) + '</h2>' +
+    '<select class="f vsel" data-cat="' + esc(c.id) + '"><option value="">Choose a player…</option>' +
+    noms.map(p => '<option value="' + esc(p.id) + '"' + (ballot[c.id] === p.id ? ' selected' : '') + '>' + esc(p.name) + '</option>').join('') + '</select>' +
+    (i === 0 ? '<p class="muted small" style="margin:12px 0 0">One vote each and it is secret. You can\'t vote for yourself and you can\'t change it once sent.</p>' : '') + '</div>' +
+    '<div class="row" style="gap:10px">' + (i > 0 ? '<button class="btn ghost grow" data-act="votePrev">‹ Back</button>' : '') +
+    (last ? '<button class="btn red grow" data-act="castVote">Submit my vote</button>' : '<button class="btn red grow" data-act="voteNext">Next ›</button>') + '</div>';
   el.innerHTML = h;
+}
+async function seedAwards(){
+  if(!organiser || !league || adminSection !== 'voting' || league.voting.seeded || league.voting.cats.length) return;
+  await mutate(cur => {
+    if(cur.voting.seeded || cur.voting.cats.length) return 'abort';
+    ['Headloss 2026', 'Fair Play Award 2026', 'Most Improved Player 2026', 'Players Player 2026'].forEach(nm => cur.voting.cats.push({ id:uid(), name:nm }));
+    cur.voting.seeded = true;
+  });
 }
 function votingAdminHtml(){
   const vt = league.voting, total = league.players.length, done = league.players.filter(p => vt.voted[p.id]);
@@ -974,6 +986,7 @@ function renderAdmin(force){
   refreshForm();
   if(adminSection === 'pubfines') renderFines(true);
   if(adminSection === 'pick') setTimeout(autoAssign, 0);
+  if(adminSection === 'voting') setTimeout(seedAwards, 0);
 }
 function refreshForm(){
   if(!$('#fRed')) return;
@@ -1215,11 +1228,13 @@ document.addEventListener('click', async e => {
       const t = ($('#notifText').value || '').trim(); if(!t){ toast('Type a message'); break; }
       askConfirm('Send this to everyone?', async () => { const j = await sendPush([{ title:'BBTNF', body:t }]); sentToast(j); if(j){ notifDraft = ''; renderAdmin(true); } }); break;
     }
+    case 'voteNext': ballotStep++; renderVoting(); break;
+    case 'votePrev': ballotStep = Math.max(0, ballotStep - 1); renderVoting(); break;
     case 'statscope': statScope = b.dataset.v; renderAdmin(true); break;
     case 'toggleVote': { if(!organiser) break; const opening = !league.voting.open; if(await mutate(cur => { cur.voting.open = !cur.voting.open; })){ toast('Saved'); if(opening && league.autoNotify) sendPush([{ title:'🗳️ ' + voteYear() + ' BBTNF Awards voting is open', body:'Tap Voting and cast your vote. One vote each and it\'s secret.', tag:'vote' }]); } break; }
     case 'addVcat': { if(!organiser) break; const nm = ($('#vcatName').value || '').trim(); if(!nm){ toast('Enter an award name'); break; } if(await mutate(cur => { cur.voting.cats.push({ id:uid(), name:nm }); })){ const i = $('#vcatName'); if(i){ i.value = ''; i.focus(); } } break; }
     case 'delVcat': if(!organiser) break; await mutate(cur => { cur.voting.cats = cur.voting.cats.filter(c => c.id !== b.dataset.id); }); break;
-    case 'resetVotes': if(!organiser) break; askConfirm('Clear ALL votes? Everyone can vote again.', async () => { if(await mutate(cur => { cur.voting.ballots = []; cur.voting.voted = {}; })){ ballot = {}; toast('Votes cleared'); } }); break;
+    case 'resetVotes': if(!organiser) break; askConfirm('Clear ALL votes? Everyone can vote again.', async () => { if(await mutate(cur => { cur.voting.ballots = []; cur.voting.voted = {}; })){ ballot = {}; ballotStep = 0; toast('Votes cleared'); } }); break;
     case 'castVote': {
       const me = meId(); if(!me) break;
       if(!Object.values(ballot).some(v => v)){ toast('Pick at least one person'); break; }
@@ -1230,7 +1245,7 @@ document.addEventListener('click', async e => {
           const b2 = {}; cur.voting.cats.forEach(c => { if(mine[c.id] && mine[c.id] !== me) b2[c.id] = mine[c.id]; });
           cur.voting.ballots.push(b2); cur.voting.voted[me] = true;
         });
-        if(ok){ ballot = {}; toast('Vote sent'); } else if(lastAbort) toast('Voting is closed or you have already voted');
+        if(ok){ ballot = {}; ballotStep = 0; toast('Vote sent'); } else if(lastAbort) toast('Voting is closed or you have already voted');
       });
       break;
     }

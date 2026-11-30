@@ -649,7 +649,8 @@ function renderVoting(){
     let h = '<div class="card" style="border:1.5px solid #000"><div class="muted small" style="font-weight:600;letter-spacing:.8px">ORGANISER ONLY · PLAYERS CAN\'T SEE THIS</div>' +
       '<div style="font-weight:600;font-size:17px;margin:8px 0">' + (vt.open ? '🟢 Voting is LIVE' : '🔒 Voting is not live (players see "Coming soon")') + '</div>' +
       '<button class="btn ' + (vt.open ? 'ghost' : 'red') + ' full" data-act="toggleVote">' + (vt.open ? 'Close voting' : 'Open voting for everyone') + '</button>' +
-      '<div style="margin-top:14px">' + votingResultsHtml() + '</div></div>';
+      '<div class="muted small" style="margin-top:12px">' + league.players.filter(p => vt.voted[p.id]).length + ' of ' + league.players.length + ' have voted. Results are only in Admin → Voting.</div>' +
+      '<button class="btn ghost full" style="margin-top:10px" data-act="openVoteAdmin">See results in Admin</button></div>';
     const canVote = vt.open && me && !vt.voted[me];
     if(vt.open && me && vt.voted[me]) h += '<div class="card empty"><b>' + title + '</b>✅ Your own vote is in.</div>';
     else if(!vt.cats.length) h += '<div class="card empty"><b>No awards yet</b>Adding them now…</div>';
@@ -1247,6 +1248,7 @@ document.addEventListener('click', async e => {
       const t = ($('#notifText').value || '').trim(); if(!t){ toast('Type a message'); break; }
       askConfirm('Send this to everyone?', async () => { const j = await sendPush([{ title:'BBTNF', body:t }]); sentToast(j); if(j){ notifDraft = ''; renderAdmin(true); } }); break;
     }
+    case 'openVoteAdmin': adminSection = 'voting'; showTab('admin'); renderAdmin(true); break;
     case 'openOrg': gateOpen = true; gateStep = 'organiser'; renderGate(true); applyChrome(); break;
     case 'voteNext': ballotStep++; renderVoting(); break;
     case 'votePrev': ballotStep = Math.max(0, ballotStep - 1); renderVoting(); break;

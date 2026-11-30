@@ -3,7 +3,7 @@ const webpush = require('web-push');
 const crypto = require('crypto');
 
 const PROJECT = 'bbtnf-fines-bf27b';
-const ORGANISER_HASH = '1225b5e5297f0bce34f2010d99b59a7298f4a6f72f2ec2ad7ca69bd0849c29c2';
+const ORGANISER_HASH = '5782537563319a5ba0c63a8e24198c72416076e43def9ba35d6bf99c601df488';
 const VAPID_PUBLIC = process.env.VAPID_PUBLIC_KEY || 'BP9VZOAbmvpezMVOjhzEHf3wmWvweNxTetEASqhFSv5p51v6LFx0o1Uulqe4mqLlT9H7QCUw3Yw0NUyye4YeM6k';
 
 function decode(v){

@@ -342,7 +342,7 @@ const LS_CACHE = 'bbtnfLeagueCache';
 const LS_ME = 'bbtnfLeagueMe';
 const LS_EDITOR = 'bbtnfLeagueEditor';
 // Editor PIN is stored only as a hash (salted SHA-256). Currently the same PIN as the old fines app.
-const EDITOR_PIN_HASH = '1225b5e5297f0bce34f2010d99b59a7298f4a6f72f2ec2ad7ca69bd0849c29c2';
+const EDITOR_PIN_HASH = '5782537563319a5ba0c63a8e24198c72416076e43def9ba35d6bf99c601df488';
 
 /* ================= helpers ================= */
 const $ = s => document.querySelector(s);
@@ -408,7 +408,7 @@ let user = null;            // truthy only when the person on this device is an 
 let organiser = false;      // organiser code entered on this device
 let guest = false, gateOpen = true, gateStep = 'splash', gatePid = '', lastAbort = false;
 const LS_SESS = 'bbtnfLeagueSession';
-try{ organiser = localStorage.getItem(LS_EDITOR) === '1'; }catch(e){}
+try{ organiser = localStorage.getItem(LS_EDITOR) === EDITOR_PIN_HASH; }catch(e){}
 function getSess(){ try{ return JSON.parse(localStorage.getItem(LS_SESS) || 'null'); }catch(e){ return null; } }
 function meId(){
   const s = getSess(); if(!s || !league || !league.members) return '';
@@ -1591,7 +1591,7 @@ async function gateOrganiser(){
   let hex = '';
   try{ hex = await sha(code); }catch(e){ gateErr('Could not check the code here'); return; }
   if(hex !== EDITOR_PIN_HASH){ gateErr('Wrong code'); return; }
-  organiser = true; try{ localStorage.setItem(LS_EDITOR, '1'); localStorage.setItem(LS_ORG, code); }catch(e){}
+  organiser = true; try{ localStorage.setItem(LS_EDITOR, EDITOR_PIN_HASH); localStorage.setItem(LS_ORG, code); }catch(e){}
   finishSignIn();
 }
 function signOut(){

@@ -686,29 +686,55 @@ function resolvedBallots(){
   return vt.ballots;
 }
 function nameOf(pid){ if(!pid) return orphanNote ? 'Unknown (one of: ' + orphanNote + ')' : 'Unknown (voted before names were recorded)'; const p = league.players.find(x => x.id === pid); return p ? p.name : '(removed)'; }
-let hideVoters = false;
+let hideVoters = false, voteEditOpen = false;
+document.addEventListener('toggle', e => { if(e.target && e.target.id === 'voteEdit') voteEditOpen = e.target.open; }, true);
 try{ hideVoters = localStorage.getItem('bbtnfHideVoters') === '1'; }catch(e){}
+function shortAward(n){ return String(n).replace(/\s*20\d\d\s*$/, '').replace(/\s+Award$/i, '').replace(/\s+Player$/i, ''); }
 function votingResultsHtml(){
-  const ballots = resolvedBallots();
-  const vt = league.voting, total = league.players.length, done = league.players.filter(p => vt.voted[p.id]);
+  const ballots = resolvedBallots(), vt = league.voting;
+  const total = league.players.length, done = league.players.filter(p => vt.voted[p.id]);
   let h = '<button class="btn ' + (hideVoters ? 'red' : 'ghost') + ' full" data-act="toggleHide" style="margin-bottom:12px">' + (hideVoters ? '🙈 Names are hidden (tap to show)' : '👁 Names are showing (tap to hide)') + '</button>';
-  h += '<div class="muted small" style="margin:6px 0;font-weight:600">TURNOUT: ' + done.length + ' of ' + total + ' voted</div>';
+  h += '<div class="sumrow"><div class="sum"><b>' + done.length + '</b><span>Voted</span></div><div class="sum"><b>' + (total - done.length) + '</b><span>To vote</span></div><div class="sum"><b>' + total + '</b><span>Players</span></div></div>';
   const not = league.players.filter(p => !vt.voted[p.id]).sort(byName);
-  if(!hideVoters && not.length && done.length) h += '<div class="hint" style="margin-bottom:10px">Not voted yet: ' + not.map(p => esc(p.name)).join(', ') + '</div>';
-  h += '<div class="muted small" style="margin:10px 0 6px;font-weight:600">RESULTS</div>';
+  if(!hideVoters && not.length && done.length) h += '<div class="hint" style="margin-bottom:12px">Not voted yet: ' + not.map(p => esc(p.name)).join(', ') + '</div>';
+  // results: one card per award, ranked with bars
   h += vt.cats.map(c => {
     const cnt = {}, by = {}; ballots.forEach(b => { if(b[c.id]){ cnt[b[c.id]] = (cnt[b[c.id]] || 0) + 1; (by[b[c.id]] = by[b[c.id]] || []).push(nameOf(b._by)); } });
     const list = Object.keys(cnt).map(pid => ({ n:nameOf(pid), v:cnt[pid], by:by[pid].sort() })).sort((a,b) => b.v - a.v || a.n.localeCompare(b.n));
-    return '<div style="margin-bottom:14px"><div style="font-weight:600">' + esc(c.name) + '</div>' + (list.length ? list.map(x => '<div class="adminrow" style="padding:6px 0;align-items:flex-start"><div><div>' + esc(x.n) + '</div>' + (hideVoters ? '' : '<div class="muted small">from ' + x.by.map(esc).join(', ') + '</div>') + '</div><b>' + x.v + '</b></div>').join('') : '<div class="muted small">No votes yet.</div>') + '</div>';
+    const max = list.length ? list[0].v : 1;
+    return '<div class="card"><div style="font-weight:600;font-size:16px;margin-bottom:10px">🏆 ' + esc(c.name) + '</div>' +
+      (list.length ? list.map((x, i) => '<div style="margin-bottom:10px"><div class="row" style="justify-content:space-between;gap:8px"><span style="' + (i === 0 ? 'font-weight:600' : '') + '">' + (i === 0 ? '🥇 ' : '') + esc(x.n) + '</span><b>' + x.v + '</b></div>' +
+        '<div style="height:6px;border-radius:3px;background:#EEE;margin-top:4px"><div style="height:6px;border-radius:3px;background:' + (i === 0 ? '#000' : '#999') + ';width:' + Math.round(x.v / max * 100) + '%"></div></div>' +
+        (hideVoters ? '' : '<div class="muted small" style="margin-top:3px">from ' + x.by.map(esc).join(', ') + '</div>') + '</div>').join('') : '<div class="muted small">No votes yet.</div>') + '</div>';
   }).join('') || '<div class="muted small">Add some awards first.</div>';
   if(hideVoters) return h + '<div class="hint">Who voted for who is hidden. Tap the button at the top to show it and edit votes.</div>';
-  h += '<div class="muted small" style="margin:14px 0 6px;font-weight:600">WHO VOTED FOR WHO (change any vote here)</div>';
-  const opts = sel => '<option value="">No vote</option>' + league.players.slice().sort(byName).map(p => '<option value="' + esc(p.id) + '"' + (sel === p.id ? ' selected' : '') + '>' + esc(p.name) + '</option>').join('');
+  // who voted for who: compact grid
   const voters = ballots.map((b, idx) => ({ b:b, idx:idx })).sort((a, c) => nameOf(a.b._by).localeCompare(nameOf(c.b._by)));
-  h += voters.length ? voters.map(v => '<div class="card" style="box-shadow:none;border:1.5px solid var(--line);margin:0 0 10px"><div style="font-weight:600;margin-bottom:8px">' + esc(nameOf(v.b._by)) + '</div>' +
-    vt.cats.map(c => '<div class="muted small" style="margin-top:6px">' + esc(c.name) + '</div><select class="f vedit" data-idx="' + v.idx + '" data-cat="' + esc(c.id) + '">' + opts(v.b[c.id]) + '</select>').join('') +
-    '<button class="btn ghost sm full" style="margin-top:10px" data-act="delBallot" data-idx="' + v.idx + '">Remove this vote</button></div>').join('') : '<div class="muted small">No votes yet.</div>';
+  const cols = 'display:grid;grid-template-columns:minmax(0,1.15fr) repeat(' + Math.max(1, vt.cats.length) + ',minmax(0,1fr));gap:4px;align-items:start;padding:8px 0;border-bottom:1px solid var(--line);font-size:12px;overflow-wrap:anywhere';
+  h += '<div class="section-title">Who voted for who</div><div class="card">';
+  h += '<div style="' + cols + ';font-size:9px;font-weight:600;color:var(--muted);text-transform:uppercase;overflow-wrap:normal"><span>Voter</span>' + vt.cats.map(c => '<span>' + esc(shortAward(c.name)) + '</span>').join('') + '</div>';
+  h += voters.length ? voters.map(v => '<div style="' + cols + '"><b>' + esc(nameOf(v.b._by)) + '</b>' + vt.cats.map(c => '<span>' + (v.b[c.id] ? esc(nameOf(v.b[c.id])) : '—') + '</span>').join('') + '</div>').join('') : '<div class="muted small" style="padding-top:8px">No votes yet.</div>';
+  h += '</div>';
+  // voted flag but no vote on record
+  const attributed = {}; ballots.forEach(b => { if(b._by) attributed[b._by] = true; });
+  const lone = league.players.filter(p => vt.voted[p.id] && !attributed[p.id]);
+  if(lone.length && voters.some(v => !v.b._by)) h += '<div class="warn">Some votes have no name on them (cast before names were recorded). Open "Edit votes" below and pick who cast each one.</div>';
+  else if(lone.length) h += '<div class="warn">Marked as voted but no vote found for: ' + lone.map(p => esc(p.name) + ' <button class="linkbtn" data-act="freeVoter" data-pid="' + esc(p.id) + '">let them vote again</button>').join(', ') + '</div>';
+  // edit
+  const opts = sel => '<option value="">No vote</option>' + league.players.slice().sort(byName).map(p => '<option value="' + esc(p.id) + '"' + (sel === p.id ? ' selected' : '') + '>' + esc(p.name) + '</option>').join('');
+  const whoOpts = sel => '<option value="">Choose who cast this…</option>' + league.players.slice().sort(byName).map(p => '<option value="' + esc(p.id) + '"' + (sel === p.id ? ' selected' : '') + '>' + esc(p.name) + (vt.voted[p.id] && !attributed[p.id] ? ' (voted, no vote found)' : '') + '</option>').join('');
+  h += '<details class="fold" id="voteEdit"' + (voteEditOpen ? ' open' : '') + '><summary>✏️ Edit votes</summary><div class="fold-body">' + (voters.length ? voters.map(v => {
+    const raw = vt.ballots[v.idx] || {};
+    return '<div class="card" style="box-shadow:none;border:1.5px solid var(--line);margin:0 0 10px"><div style="font-weight:600;margin-bottom:8px">' + esc(nameOf(v.b._by)) + '</div>' +
+      (raw._by ? '' : '<div class="muted small">Who cast this vote?</div><select class="f vwho" data-idx="' + v.idx + '" style="margin-bottom:6px">' + whoOpts(v.b._by) + '</select>') +
+      vt.cats.map(c => '<div class="muted small" style="margin-top:6px">' + esc(c.name) + '</div><select class="f vedit" data-idx="' + v.idx + '" data-cat="' + esc(c.id) + '">' + opts(v.b[c.id]) + '</select>').join('') +
+      '<button class="btn ghost sm full" style="margin-top:10px" data-act="delBallot" data-idx="' + v.idx + '">Remove this vote</button></div>';
+  }).join('') : '<div class="muted small">No votes yet.</div>') + '</div></details>';
   return h;
+}
+async function assignVoter(idx, pid){
+  if(!organiser || !pid) return;
+  await mutate(cur => { const b = cur.voting.ballots[idx]; if(!b) return 'abort'; b._by = pid; cur.voting.voted[pid] = true; });
 }
 async function editVote(idx, cat, val){
   if(!organiser) return;
@@ -1278,6 +1304,7 @@ document.addEventListener('click', async e => {
       askConfirm('Send this to everyone?', async () => { const j = await sendPush([{ title:'BBTNF', body:t }]); sentToast(j); if(j){ notifDraft = ''; renderAdmin(true); } }); break;
     }
     case 'toggleHide': hideVoters = !hideVoters; try{ localStorage.setItem('bbtnfHideVoters', hideVoters ? '1' : '0'); }catch(e){} renderAdmin(true); break;
+    case 'freeVoter': { if(!organiser) break; const pid = b.dataset.pid; askConfirm('Let this person vote again?', async () => { if(await mutate(cur => { delete cur.voting.voted[pid]; })) toast('They can vote again'); }); break; }
     case 'delBallot': {
       if(!organiser) break; const idx = Number(b.dataset.idx);
       askConfirm('Remove this vote? That person will be able to vote again.', async () => {
@@ -1460,6 +1487,7 @@ document.addEventListener('click', async e => {
 document.addEventListener('change', e => {
   if(e.target.classList && e.target.classList.contains('vsel')){ ballot[e.target.dataset.cat] = e.target.value; }
   if(e.target.id === 'voteAs'){ voteAs = e.target.value; ballot = {}; ballotStep = 0; renderVoting(); }
+  if(e.target.classList && e.target.classList.contains('vwho')){ assignVoter(Number(e.target.dataset.idx), e.target.value); }
   if(e.target.classList && e.target.classList.contains('vedit')){ editVote(Number(e.target.dataset.idx), e.target.dataset.cat, e.target.value); }
   if(e.target.id === 'fDate'){ form.date = e.target.value; refreshForm(); }
   if(e.target.id === 'notifText') notifDraft = e.target.value;

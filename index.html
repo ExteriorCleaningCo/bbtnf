@@ -682,24 +682,33 @@ function resolvedBallots(){
   return vt.ballots;
 }
 function nameOf(pid){ if(!pid) return orphanNote ? 'Unknown (one of: ' + orphanNote + ')' : 'Unknown (voted before names were recorded)'; const p = league.players.find(x => x.id === pid); return p ? p.name : '(removed)'; }
+let hideVoters = false;
+try{ hideVoters = localStorage.getItem('bbtnfHideVoters') === '1'; }catch(e){}
 function votingResultsHtml(){
   const ballots = resolvedBallots();
   const vt = league.voting, total = league.players.length, done = league.players.filter(p => vt.voted[p.id]);
-  let h = '';
+  let h = '<button class="btn ' + (hideVoters ? 'red' : 'ghost') + ' full" data-act="toggleHide" style="margin-bottom:12px">' + (hideVoters ? '🙈 Names are hidden (tap to show)' : '👁 Names are showing (tap to hide)') + '</button>';
   h += '<div class="muted small" style="margin:6px 0;font-weight:600">TURNOUT: ' + done.length + ' of ' + total + ' voted</div>';
   const not = league.players.filter(p => !vt.voted[p.id]).sort(byName);
-  if(not.length && done.length) h += '<div class="hint" style="margin-bottom:10px">Not voted yet: ' + not.map(p => esc(p.name)).join(', ') + '</div>';
+  if(!hideVoters && not.length && done.length) h += '<div class="hint" style="margin-bottom:10px">Not voted yet: ' + not.map(p => esc(p.name)).join(', ') + '</div>';
   h += '<div class="muted small" style="margin:10px 0 6px;font-weight:600">RESULTS</div>';
   h += vt.cats.map(c => {
     const cnt = {}, by = {}; ballots.forEach(b => { if(b[c.id]){ cnt[b[c.id]] = (cnt[b[c.id]] || 0) + 1; (by[b[c.id]] = by[b[c.id]] || []).push(nameOf(b._by)); } });
     const list = Object.keys(cnt).map(pid => ({ n:nameOf(pid), v:cnt[pid], by:by[pid].sort() })).sort((a,b) => b.v - a.v || a.n.localeCompare(b.n));
-    return '<div style="margin-bottom:14px"><div style="font-weight:600">' + esc(c.name) + '</div>' + (list.length ? list.map(x => '<div class="adminrow" style="padding:6px 0;align-items:flex-start"><div><div>' + esc(x.n) + '</div><div class="muted small">from ' + x.by.map(esc).join(', ') + '</div></div><b>' + x.v + '</b></div>').join('') : '<div class="muted small">No votes yet.</div>') + '</div>';
+    return '<div style="margin-bottom:14px"><div style="font-weight:600">' + esc(c.name) + '</div>' + (list.length ? list.map(x => '<div class="adminrow" style="padding:6px 0;align-items:flex-start"><div><div>' + esc(x.n) + '</div>' + (hideVoters ? '' : '<div class="muted small">from ' + x.by.map(esc).join(', ') + '</div>') + '</div><b>' + x.v + '</b></div>').join('') : '<div class="muted small">No votes yet.</div>') + '</div>';
   }).join('') || '<div class="muted small">Add some awards first.</div>';
-  h += '<div class="muted small" style="margin:14px 0 6px;font-weight:600">WHO VOTED FOR WHO</div>';
-  const voters = ballots.slice().sort((a, b) => nameOf(a._by).localeCompare(nameOf(b._by)));
-  h += voters.length ? voters.map(b => '<div style="margin-bottom:10px"><div style="font-weight:600">' + esc(nameOf(b._by)) + '</div>' +
-    vt.cats.map(c => '<div class="muted small">' + esc(c.name) + ': <span style="color:var(--ink)">' + (b[c.id] ? esc(nameOf(b[c.id])) : '—') + '</span></div>').join('') + '</div>').join('') : '<div class="muted small">No votes yet.</div>';
+  if(hideVoters) return h + '<div class="hint">Who voted for who is hidden. Tap the button at the top to show it and edit votes.</div>';
+  h += '<div class="muted small" style="margin:14px 0 6px;font-weight:600">WHO VOTED FOR WHO (change any vote here)</div>';
+  const opts = sel => '<option value="">No vote</option>' + league.players.slice().sort(byName).map(p => '<option value="' + esc(p.id) + '"' + (sel === p.id ? ' selected' : '') + '>' + esc(p.name) + '</option>').join('');
+  const voters = ballots.map((b, idx) => ({ b:b, idx:idx })).sort((a, c) => nameOf(a.b._by).localeCompare(nameOf(c.b._by)));
+  h += voters.length ? voters.map(v => '<div class="card" style="box-shadow:none;border:1.5px solid var(--line);margin:0 0 10px"><div style="font-weight:600;margin-bottom:8px">' + esc(nameOf(v.b._by)) + '</div>' +
+    vt.cats.map(c => '<div class="muted small" style="margin-top:6px">' + esc(c.name) + '</div><select class="f vedit" data-idx="' + v.idx + '" data-cat="' + esc(c.id) + '">' + opts(v.b[c.id]) + '</select>').join('') +
+    '<button class="btn ghost sm full" style="margin-top:10px" data-act="delBallot" data-idx="' + v.idx + '">Remove this vote</button></div>').join('') : '<div class="muted small">No votes yet.</div>';
   return h;
+}
+async function editVote(idx, cat, val){
+  if(!organiser) return;
+  await mutate(cur => { const b = cur.voting.ballots[idx]; if(!b) return 'abort'; if(val) b[cat] = val; else delete b[cat]; });
 }
 function votingAdminHtml(){
   const vt = league.voting, total = league.players.length, done = league.players.filter(p => vt.voted[p.id]);
@@ -1264,6 +1273,14 @@ document.addEventListener('click', async e => {
       const t = ($('#notifText').value || '').trim(); if(!t){ toast('Type a message'); break; }
       askConfirm('Send this to everyone?', async () => { const j = await sendPush([{ title:'BBTNF', body:t }]); sentToast(j); if(j){ notifDraft = ''; renderAdmin(true); } }); break;
     }
+    case 'toggleHide': hideVoters = !hideVoters; try{ localStorage.setItem('bbtnfHideVoters', hideVoters ? '1' : '0'); }catch(e){} renderAdmin(true); break;
+    case 'delBallot': {
+      if(!organiser) break; const idx = Number(b.dataset.idx);
+      askConfirm('Remove this vote? That person will be able to vote again.', async () => {
+        const rb = resolvedBallots()[idx], who = rb && rb._by;
+        if(await mutate(cur => { if(!cur.voting.ballots[idx]) return 'abort'; cur.voting.ballots.splice(idx, 1); if(who) delete cur.voting.voted[who]; })) toast('Vote removed');
+      }); break;
+    }
     case 'openVoteAdmin': adminSection = 'voting'; showTab('admin'); renderAdmin(true); break;
     case 'openOrg': gateOpen = true; gateStep = 'organiser'; renderGate(true); applyChrome(); break;
     case 'voteNext': ballotStep++; renderVoting(); break;
@@ -1437,6 +1454,7 @@ document.addEventListener('click', async e => {
 });
 document.addEventListener('change', e => {
   if(e.target.classList && e.target.classList.contains('vsel')){ ballot[e.target.dataset.cat] = e.target.value; }
+  if(e.target.classList && e.target.classList.contains('vedit')){ editVote(Number(e.target.dataset.idx), e.target.dataset.cat, e.target.value); }
   if(e.target.id === 'fDate'){ form.date = e.target.value; refreshForm(); }
   if(e.target.id === 'notifText') notifDraft = e.target.value;
   if(e.target.id === 'fPlayer'){ finePid = e.target.value; }

@@ -634,7 +634,7 @@ function ballotHtml(title, noms, preview){
     '<h2 style="margin:10px 0 14px;font-size:24px">' + esc(c.name) + '</h2>' +
     '<select class="f vsel" data-cat="' + esc(c.id) + '"><option value="">Choose a player…</option>' +
     noms.map(p => '<option value="' + esc(p.id) + '"' + (ballot[c.id] === p.id ? ' selected' : '') + '>' + esc(p.name) + '</option>').join('') + '</select>' +
-    (i === 0 ? '<p class="muted small" style="margin:12px 0 0">One vote each and it is secret. You can\'t vote for yourself and you can\'t change it once sent.</p>' : '') + '</div>' +
+    (i === 0 ? '<p class="muted small" style="margin:12px 0 0">One vote each. Only the organiser can see who voted for who. You can\'t vote for yourself and you can\'t change it once sent.</p>' : '') + '</div>' +
     '<div class="row" style="gap:10px">' + (i > 0 ? '<button class="btn ghost grow" data-act="votePrev">‹ Back</button>' : '') +
     (last ? (preview ? '<div class="muted small grow" style="text-align:center;padding:12px">Preview only. Voting can\'t be submitted yet.</div>' : '<button class="btn red grow" data-act="castVote">Submit my vote</button>') : '<button class="btn red grow" data-act="voteNext">Next ›</button>') + '</div>';
 }
@@ -659,7 +659,7 @@ function renderVoting(){
   }
   if(!vt.open){ el.innerHTML = '<div class="card empty" style="padding:48px 16px"><b>' + title + '</b>Coming soon</div>' + orgLink; return; }
   if(!me){ el.innerHTML = '<div class="card empty"><b>' + title + '</b>Sign in with your name to vote.<div style="margin-top:14px"><button class="btn red" data-act="openGate">Sign in</button></div></div>' + orgLink; return; }
-  if(vt.voted[me]){ el.innerHTML = '<div class="card empty" style="padding:40px 16px"><b>' + title + '</b>✅ Thanks, your vote is in. Votes are secret.</div>' + orgLink; return; }
+  if(vt.voted[me]){ el.innerHTML = '<div class="card empty" style="padding:40px 16px"><b>' + title + '</b>✅ Thanks, your vote is in. Only the organiser can see votes.</div>' + orgLink; return; }
   if(!vt.cats.length){ el.innerHTML = '<div class="card empty"><b>' + title + '</b>Voting is open but no awards have been set up yet.</div>' + orgLink; return; }
   el.innerHTML = ballotHtml(title, league.players.filter(p => p.id !== me).sort(byName), false) + orgLink;
 }
@@ -671,18 +671,23 @@ async function seedAwards(){
     cur.voting.seeded = true;
   });
 }
+function nameOf(pid){ if(!pid) return 'Unknown (voted before names were recorded)'; const p = league.players.find(x => x.id === pid); return p ? p.name : '(removed)'; }
 function votingResultsHtml(){
   const vt = league.voting, total = league.players.length, done = league.players.filter(p => vt.voted[p.id]);
   let h = '';
   h += '<div class="muted small" style="margin:6px 0;font-weight:600">TURNOUT: ' + done.length + ' of ' + total + ' voted</div>';
   const not = league.players.filter(p => !vt.voted[p.id]).sort(byName);
   if(not.length && done.length) h += '<div class="hint" style="margin-bottom:10px">Not voted yet: ' + not.map(p => esc(p.name)).join(', ') + '</div>';
-  h += '<div class="muted small" style="margin:10px 0 6px;font-weight:600">RESULTS (who got votes)</div>';
+  h += '<div class="muted small" style="margin:10px 0 6px;font-weight:600">RESULTS</div>';
   h += vt.cats.map(c => {
-    const cnt = {}; vt.ballots.forEach(b => { if(b[c.id]) cnt[b[c.id]] = (cnt[b[c.id]] || 0) + 1; });
-    const list = Object.keys(cnt).map(pid => ({ n:(league.players.find(p => p.id === pid) || { name:'(removed)' }).name, v:cnt[pid] })).sort((a,b) => b.v - a.v || a.n.localeCompare(b.n));
-    return '<div style="margin-bottom:12px"><div style="font-weight:600">' + esc(c.name) + '</div>' + (list.length ? list.map(x => '<div class="adminrow" style="padding:6px 0"><span>' + esc(x.n) + '</span><b>' + x.v + '</b></div>').join('') : '<div class="muted small">No votes yet.</div>') + '</div>';
+    const cnt = {}, by = {}; vt.ballots.forEach(b => { if(b[c.id]){ cnt[b[c.id]] = (cnt[b[c.id]] || 0) + 1; (by[b[c.id]] = by[b[c.id]] || []).push(nameOf(b._by)); } });
+    const list = Object.keys(cnt).map(pid => ({ n:nameOf(pid), v:cnt[pid], by:by[pid].sort() })).sort((a,b) => b.v - a.v || a.n.localeCompare(b.n));
+    return '<div style="margin-bottom:14px"><div style="font-weight:600">' + esc(c.name) + '</div>' + (list.length ? list.map(x => '<div class="adminrow" style="padding:6px 0;align-items:flex-start"><div><div>' + esc(x.n) + '</div><div class="muted small">from ' + x.by.map(esc).join(', ') + '</div></div><b>' + x.v + '</b></div>').join('') : '<div class="muted small">No votes yet.</div>') + '</div>';
   }).join('') || '<div class="muted small">Add some awards first.</div>';
+  h += '<div class="muted small" style="margin:14px 0 6px;font-weight:600">WHO VOTED FOR WHO</div>';
+  const voters = vt.ballots.slice().sort((a, b) => nameOf(a._by).localeCompare(nameOf(b._by)));
+  h += voters.length ? voters.map(b => '<div style="margin-bottom:10px"><div style="font-weight:600">' + esc(nameOf(b._by)) + '</div>' +
+    vt.cats.map(c => '<div class="muted small">' + esc(c.name) + ': <span style="color:var(--ink)">' + (b[c.id] ? esc(nameOf(b[c.id])) : '—') + '</span></div>').join('') + '</div>').join('') : '<div class="muted small">No votes yet.</div>';
   return h;
 }
 function votingAdminHtml(){
@@ -1264,7 +1269,7 @@ document.addEventListener('click', async e => {
         const mine = Object.assign({}, ballot);
         const ok = await mutate(cur => {
           if(!cur.voting.open || cur.voting.voted[me]) return 'abort';
-          const b2 = {}; cur.voting.cats.forEach(c => { if(mine[c.id] && mine[c.id] !== me) b2[c.id] = mine[c.id]; });
+          const b2 = { _by:me }; cur.voting.cats.forEach(c => { if(mine[c.id] && mine[c.id] !== me) b2[c.id] = mine[c.id]; });
           cur.voting.ballots.push(b2); cur.voting.voted[me] = true;
         });
         if(ok){ ballot = {}; ballotStep = 0; toast('Vote sent'); } else if(lastAbort) toast('Voting is closed or you have already voted');

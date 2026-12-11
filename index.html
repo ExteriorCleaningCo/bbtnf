@@ -688,7 +688,8 @@ function resolvedBallots(){
 function nameOf(pid){ if(!pid) return 'Unknown'; const p = league.players.find(x => x.id === pid); return p ? p.name : '(removed)'; }
 let hideVoters = false, voteEditOpen = false;
 document.addEventListener('toggle', e => { if(e.target && e.target.id === 'voteEdit') voteEditOpen = e.target.open; }, true);
-try{ hideVoters = localStorage.getItem('bbtnfHideVoters') === '1'; }catch(e){}
+hideVoters = true;
+try{ if(localStorage.getItem('bbtnfHideVoters') === '0') hideVoters = false; }catch(e){}
 function shortAward(n){ return String(n).replace(/\s*20\d\d\s*$/, '').replace(/\s+Award$/i, '').replace(/\s+Player$/i, ''); }
 function votingResultsHtml(){
   const ballots = resolvedBallots(), vt = league.voting;

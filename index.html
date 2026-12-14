@@ -48,6 +48,7 @@
     gap:2px;padding:7px 0;color:var(--muted);font-size:11px;font-weight:500;border-radius:10px}
   nav.tabs button .ic{font-size:19px;line-height:1}
   nav.tabs button{position:relative}
+  nav.tabs button[data-tab="voting"],#view-voting{display:none !important}
   nav.tabs .bdg{position:absolute;top:2px;left:calc(50% + 8px);background:var(--red);color:#fff;font-size:10px;font-weight:600;min-width:16px;height:16px;border-radius:8px;display:flex;align-items:center;justify-content:center;padding:0 4px}
   body.gating #app{display:none}
   #gate{display:none}
@@ -217,6 +218,21 @@
   #toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:var(--ink);color:#fff;font-weight:500;
     font-size:13.5px;padding:10px 18px;border-radius:30px;z-index:60;opacity:0;pointer-events:none;transition:opacity .2s;max-width:88vw;text-align:center}
   #toast.show{opacity:1}
+  #coin{position:fixed;inset:0;background:rgba(0,0,0,.78);display:none;align-items:center;justify-content:center;z-index:85;padding:24px}
+  #coin.on{display:flex}
+  #coin .box{background:#fff;border-radius:20px;padding:22px;max-width:340px;width:100%;text-align:center}
+  .coinstage{perspective:700px;height:130px;display:flex;align-items:center;justify-content:center;margin-bottom:4px}
+  .coin{width:104px;height:104px;position:relative;transform-style:preserve-3d}
+  .coin .cf{position:absolute;inset:0;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:44px;font-weight:600;backface-visibility:hidden;border:5px solid #C8102E}
+  .coin .h{background:#fff;color:#C8102E}
+  .coin .t{background:#C8102E;color:#fff;transform:rotateY(180deg)}
+  .coin.endH{transform:rotateY(0)}
+  .coin.endT{transform:rotateY(180deg)}
+  .coin.spin.toH{animation:spinH 1.8s cubic-bezier(.2,.7,.2,1) forwards}
+  .coin.spin.toT{animation:spinT 1.8s cubic-bezier(.2,.7,.2,1) forwards}
+  @keyframes spinH{from{transform:translateY(0) rotateY(0)}40%{transform:translateY(-70px) rotateY(900deg)}to{transform:translateY(0) rotateY(1800deg)}}
+  @keyframes spinT{from{transform:translateY(0) rotateY(0)}40%{transform:translateY(-70px) rotateY(990deg)}to{transform:translateY(0) rotateY(1980deg)}}
+  .coinbtn{background:none;border:1.5px solid var(--line);border-radius:50%;width:32px;height:32px;font-size:15px;flex:none}
   #confirm{position:fixed;inset:0;background:rgba(26,26,26,.55);display:none;align-items:center;justify-content:center;z-index:70;padding:24px}
   #confirm.open{display:flex}
   #confirm .box{background:#fff;border-radius:18px;padding:20px;max-width:340px;width:100%;text-align:center}
@@ -322,6 +338,7 @@
 
 <div id="toast"></div>
 <div id="gate"></div>
+<div id="coin"></div>
 <div id="confirm"><div class="box"><p id="confirmMsg"></p>
   <div class="row"><button class="btn ghost" data-act="confirmNo">Cancel</button><button class="btn red" data-act="confirmYes">Confirm</button></div></div></div>
 
@@ -381,7 +398,7 @@ function hideBanner(){ $('#banner').style.display = 'none'; }
 
 /* ================= data ================= */
 function defaultFines(){ return { season:1, players:[], types:[], rewards:[], entries:[] }; }
-function defaultLeague(){ return { name:'BBTNF Reds v Whites', target:10, seriesNo:1, players:[], matches:[], nextMatch:'', seriesName:'', fines:defaultFines(), captains:{reds:'',whites:''}, seriesMeta:{}, history:[], weeks:{}, fee:5, finance:{opening:0,entries:[]}, members:{}, autoNotify:true, voting:{open:false,cats:[],voted:{},ballots:[]} }; }
+function defaultLeague(){ return { name:'BBTNF Reds v Whites', target:10, seriesNo:1, players:[], matches:[], nextMatch:'', seriesName:'', fines:defaultFines(), captains:{reds:'',whites:''}, seriesMeta:{}, history:[], weeks:{}, fee:5, finance:{opening:0,entries:[]}, members:{}, autoNotify:true, finesLocked:true, voting:{open:false,cats:[],voted:{},ballots:[]} }; }
 function normalize(d){
   const o = Object.assign(defaultLeague(), d || {});
   o.players = o.players || []; o.matches = o.matches || [];
@@ -393,6 +410,7 @@ function normalize(d){
   o.seriesName = String(o.seriesName || '');
   o.members = (o.members && typeof o.members === 'object') ? o.members : {};
   o.autoNotify = o.autoNotify !== false;
+  o.finesLocked = o.finesLocked !== false;
   const vt = Object.assign({ open:false, cats:[], voted:{}, ballots:[] }, o.voting || {});
   vt.cats = vt.cats || []; vt.voted = vt.voted || {}; vt.ballots = vt.ballots || []; o.voting = vt;
   o.seriesMeta = o.seriesMeta || {}; o.weeks = o.weeks || {}; o.history = o.history || [];
@@ -487,7 +505,7 @@ async function mutate(fn){
     return false;
   }
 }
-function nextDate(){ return (league && league.nextMatch) ? league.nextMatch : upcomingMonday(); }
+function nextDate(){ const ls = league && league.nextMatch; return (ls && ls >= todayStr()) ? ls : upcomingMonday(); }
 async function setAvailability(pid, status){
   const date = availDate || nextDate();
   if(!db || !league || !date){ return; }
@@ -742,6 +760,14 @@ async function editVote(idx, cat, val){
   if(!organiser) return;
   await mutate(cur => { const b = cur.voting.ballots[idx]; if(!b) return 'abort'; if(val) b[cat] = val; else delete b[cat]; });
 }
+function finesAdminHtml(){
+  const locked = league.finesLocked;
+  return '<div class="hint" style="margin-bottom:12px">Add and manage fines on the <b>Pub Fines</b> tab. Players, fine types, paid and the 🪙 double-or-quits coin are all there.</div>' +
+    '<button class="btn red full" data-act="gotoFines">Open the Pub Fines tab</button>' +
+    '<div class="card" style="box-shadow:none;border:1.5px solid ' + (locked ? 'var(--line)' : '#1B8A3E') + ';margin:14px 0 0"><div style="font-weight:600;margin-bottom:4px">' + (locked ? '🔒 Locked with the organiser code' : '🌍 Visible to everyone') + '</div>' +
+    '<div class="muted small" style="margin-bottom:10px">' + (locked ? 'Only you can see Pub Fines right now. Tap below to remove the code so players can see everyone\'s fines (they never see who has paid).' : 'Everyone can see fines. Only admins see who has paid and what each person has put in.') + '</div>' +
+    '<button class="btn ' + (locked ? 'red' : 'ghost') + ' full" data-act="toggleFinesLock">' + (locked ? 'Remove the code (show to everyone)' : 'Lock it again') + '</button></div>';
+}
 function votingAdminHtml(){
   const vt = league.voting, total = league.players.length, done = league.players.filter(p => vt.voted[p.id]);
   let h = '<div class="hint" style="margin-bottom:10px">Only the organiser can see this. While voting is closed the Voting tab says "Coming soon".</div>' +
@@ -792,7 +818,8 @@ function calendarHtml(){
   for(let i = 0; i < lead; i++) cells += '<span class="cal-d blank"></span>';
   for(let d = 1; d <= days; d++){
     const ds = y + '-' + String(m).padStart(2,'0') + '-' + String(d).padStart(2,'0');
-    if(isMonday(ds)) cells += '<button class="cal-d mon' + (ds === availDate ? ' sel' : '') + (ds === nx ? ' nx' : '') + (ds === today ? ' today' : '') + '" data-act="pickdate" data-d="' + ds + '">' + d + '</button>';
+    if(isMonday(ds) && ds < today && !user) cells += '<span class="cal-d off">' + d + '</span>';
+    else if(isMonday(ds)) cells += '<button class="cal-d mon' + (ds === availDate ? ' sel' : '') + (ds === nx ? ' nx' : '') + (ds === today ? ' today' : '') + '" data-act="pickdate" data-d="' + ds + '">' + d + '</button>';
     else cells += '<span class="cal-d off">' + d + '</span>';
   }
   return '<div class="card"><div class="cal-head"><button data-act="calprev" aria-label="Previous month">‹</button><b>' + esc(title) + '</b><button data-act="calnext" aria-label="Next month">›</button></div>' +
@@ -802,7 +829,7 @@ function calendarHtml(){
 function renderAvail(){
   const el = $('#availBody');
   if(!league){ el.innerHTML = emptyLeague(); return; }
-  if(!availDate){ availDate = nextDate(); calMonth = availDate.slice(0, 7); }
+  if(!availDate || (!user && availDate < todayStr())){ availDate = nextDate(); calMonth = availDate.slice(0, 7); watchAvailability(); }
   const av = availBy[availDate] || {};
   const me = meId();
   const mePlayer = league.players.find(p => p.id === me);
@@ -819,6 +846,10 @@ function renderAvail(){
     h += '<div class="me-box"><label>Are you playing?</label><div class="hint" style="margin-bottom:10px">Sign in with your name to say if you\'re in.</div><button class="btn red full" data-act="openGate">Sign in</button>';
   }
   h += '</div>';
+  if(!user){
+    if(mePlayer && av[mePlayer.id]) h += '<div class="hint" style="text-align:center">Thanks, your answer is saved. You can change it any time.</div>';
+    el.innerHTML = h; return;
+  }
   h += '<div class="sumrow"><div class="sum"><b>' + c.in + '</b><span>In</span></div><div class="sum"><b>' + c.maybe + '</b><span>Maybe</span></div><div class="sum"><b>' + c.out + '</b><span>Out</span></div><div class="sum"><b>' + c.none + '</b><span>No reply</span></div></div>';
   h += '<div class="card" style="padding:12px 16px"><div class="row" style="justify-content:space-around"><span><span class="chip reds">Reds</span> <b>' + c.redsIn + '</b> in</span><span><span class="chip whites">Whites</span> <b>' + c.whitesIn + '</b> in</span><span><span class="chip" style="background:#E6E6E6;color:#111">Floaters</span> <b>' + c.floatIn + '</b> in</span></div></div>';
   const group = (title, ps) => {
@@ -1032,7 +1063,7 @@ function renderAdmin(force){
   h += fold('notify', 'Notifications', notifyHtml());
   h += fold('stats', 'Stats', statsHtml());
   if(organiser){ h += fold('people', 'People & access', peopleHtml()); h += fold('voting', 'Voting', votingAdminHtml()); }
-  h += fold('pubfines', 'Pub fines', '<div id="adminFines"></div>');
+  h += fold('pubfines', 'Pub fines', finesAdminHtml());
   const head = h;
   const labels = {
     add:['➕', 'Add result', st.complete ? 'Series finished' : seriesLabel(league.seriesNo) + ': ' + st.r + '–' + st.w],
@@ -1061,7 +1092,6 @@ function renderAdmin(force){
     '<div class="card sec" data-key="' + adminSection + '"><h2 style="margin-bottom:14px">' + sec.title + '</h2>' + sec.body + '</div>';
   el.innerHTML = h;
   refreshForm();
-  if(adminSection === 'pubfines') renderFines(true);
   if(adminSection === 'pick') setTimeout(autoAssign, 0);
   if(adminSection === 'voting') setTimeout(seedAwards, 0);
 }
@@ -1103,8 +1133,62 @@ function fpFold(f){
     '<div class="hint" style="margin:0 0 8px">These are separate from the team players. Add everyone who plays for fines here.</div>' + '<div id="fpRows">' + fpRowsHtml(f) + '</div>' +
     '<div class="row" style="margin-top:12px"><input type="text" id="fpName" class="grow" placeholder="New player name" maxlength="30"><button class="btn sm" data-act="fpAdd">Add</button></div></div></details>';
 }
+const FINE_PLAYERS = ['Sam','Jord','Picco','Brad','Andy','Andy F','Fonty','Browny','Fraser','Leigh','Jack','Dan','Figo','Cam','Suggsy'];
+async function seedFinePlayers(){
+  if(!organiser || !league || league.fines.seeded || league.fines.players.length) return;
+  await mutate(cur => {
+    if(cur.fines.seeded || cur.fines.players.length) return 'abort';
+    FINE_PLAYERS.forEach(n => cur.fines.players.push({ id:uid(), name:n }));
+    cur.fines.seeded = true;
+  });
+}
+/* ---- double or quits coin toss ---- */
+let coin = null;
+function rand01(){ try{ return crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296; }catch(e){ return Math.random(); } }
+function openCoin(id){
+  const e = league.fines.entries.find(x => x.id === id);
+  if(!e || e.toss || e.paid || !(e.amount > 0)){ toast('This fine can\'t be tossed'); return; }
+  coin = { id:id, phase:'call', call:'', face:'', win:false, amount:e.amount, name:e.name, label:e.label };
+  renderCoin();
+}
+function renderCoin(){
+  const w = $('#coin'); if(!w) return;
+  if(!coin){ w.classList.remove('on'); w.innerHTML = ''; return; }
+  w.classList.add('on');
+  const c = coin; let h = '<div class="box">';
+  if(c.phase === 'call'){
+    h += '<div style="font-size:26px;font-weight:600;margin-bottom:6px">🪙 Double or quits</div>' +
+      '<div style="font-weight:600">' + esc(c.name) + ' · ' + esc(c.label) + ' · ' + money(c.amount) + '</div>' +
+      '<p class="muted small" style="margin:10px 0 16px">Only a 33% chance of winning.<br>Win = the fine quits (£0).<br>Lose = the fine is doubled to ' + money(r2(c.amount * 2)) + '.</p>' +
+      '<div class="row" style="gap:10px"><button class="btn red grow" data-act="coincall" data-v="heads">Heads</button><button class="btn grow" data-act="coincall" data-v="tails">Tails</button></div>' +
+      '<button class="linkbtn" style="margin-top:14px" data-act="coinclose">Cancel</button>';
+  } else {
+    const fin = c.phase === 'done';
+    h += '<div class="coinstage"><div class="coin' + (c.phase === 'flip' ? ' spin ' + (c.face === 'heads' ? 'toH' : 'toT') : (c.face === 'heads' ? ' endH' : ' endT')) + '"><div class="cf h">H</div><div class="cf t">T</div></div></div>';
+    if(!fin) h += '<div style="font-weight:600;font-size:18px;margin-top:6px">They called ' + esc(c.call) + '…</div>';
+    else if(c.error) h += '<div style="font-weight:600;margin-top:10px">' + esc(c.error) + '</div><button class="btn red full" style="margin-top:14px" data-act="coinclose">OK</button>';
+    else h += '<div style="font-size:24px;font-weight:600;margin-top:10px">' + (c.win ? '🎉 QUITS!' : '💀 DOUBLED!') + '</div>' +
+      '<div class="muted" style="margin:6px 0 14px">It landed on ' + esc(c.face) + '. ' + (c.win ? 'The ' + money(c.amount) + ' fine is wiped.' : 'The fine is now ' + money(r2(c.amount * 2)) + '.') + '</div>' +
+      '<button class="btn red full" data-act="coinclose">Done</button>';
+  }
+  w.innerHTML = h + '</div>';
+}
+async function coinToss(call){
+  if(!coin) return;
+  const c = coin, win = rand01() < 0.33, face = win ? call : (call === 'heads' ? 'tails' : 'heads');
+  c.call = call; c.face = face; c.win = win; c.phase = 'flip'; renderCoin();
+  const id = c.id;
+  const ok = await mutate(cur => {
+    const e = cur.fines.entries.find(x => x.id === id);
+    if(!e || e.toss || e.paid || !(e.amount > 0)) return 'abort';
+    const from = e.amount;
+    e.toss = { call:call, face:face, win:win, from:from, t:Date.now() };
+    if(win){ e.amount = 0; e.label = e.label + ' (quits 🪙)'; } else { e.amount = r2(from * 2); e.label = e.label + ' (doubled 🪙)'; }
+  });
+  setTimeout(() => { if(!coin) return; coin.phase = 'done'; if(!ok) coin.error = lastAbort ? 'This fine has already been tossed.' : "Couldn't save. Check your connection."; renderCoin(); }, 1900);
+}
 function renderFines(force){
-  const el = $('#adminFines'); if(!el) return;
+  const el = $('#finesBody'); if(!el) return;
   const ae = document.activeElement;
   if(!force && ae && el.contains(ae) && (ae.tagName === 'INPUT' || ae.tagName === 'SELECT')){
     pendingFinesRender = true;
@@ -1117,7 +1201,13 @@ function renderFines(force){
   }
   pendingFinesRender = false;
   if(!league){ el.innerHTML = loaded ? emptyLeague() : '<div class="empty">Loading…</div>'; return; }
+  if(!organiser && league.finesLocked){
+    el.innerHTML = '<div class="card empty" style="padding:44px 16px"><b>🔒 Pub Fines</b>This section is locked for now.<div style="margin-top:16px"><button class="btn red" data-act="openOrg">Enter code</button></div></div>';
+    return;
+  }
   const f = league.fines, ents = curEntries(), edit = !!user;
+  if(organiser && !f.players.length && !f.seeded) setTimeout(seedFinePlayers, 0);
+  const wkStart = lastMonday();
 
   // per-player stats
   const map = {};
@@ -1131,11 +1221,13 @@ function renderFines(force){
   const rows = Object.values(map);
   rows.forEach(m => { m.owing = Math.max(0, r2(m.fined - m.rew - m.coll)); });
   let tFined = 0, tColl = 0, tOwing = 0;
-  rows.forEach(m => { tFined += m.fined - m.rew; tColl += m.coll; tOwing += m.owing; });
-  rows.sort((a,b) => (b.coll - a.coll) || (b.owing - a.owing) || a.name.localeCompare(b.name));
+  rows.forEach(m => { m.net = r2(m.fined - m.rew); m.week = r2(m.ents.filter(e => (e.date || '') >= wkStart).reduce((a, e) => a + e.amount, 0)); tFined += m.fined - m.rew; tColl += m.coll; tOwing += m.owing; });
+  const tWeek = r2(rows.reduce((a, m) => a + m.week, 0));
+  rows.sort((a,b) => edit ? ((b.coll - a.coll) || (b.owing - a.owing) || a.name.localeCompare(b.name)) : ((b.net - a.net) || a.name.localeCompare(b.name)));
 
-  let h = '<div class="fhero"><div class="hero-label">Collected to date · Season ' + f.season + '</div><div class="big">' + mh(tColl) + '</div></div>' +
-    '<div class="sumrow"><div class="sum"><b>' + mh(tFined) + '</b><span>Fined</span></div><div class="sum"><b>' + mh(tColl) + '</b><span>Collected</span></div><div class="sum"><b>' + mh(tOwing) + '</b><span>Owing</span></div></div>';
+  let h = '<div class="fhero"><div class="hero-label">' + (edit ? 'Collected to date' : 'Total fined') + ' · Season ' + f.season + '</div><div class="big">' + mh(edit ? tColl : tFined) + '</div></div>' +
+    '<div class="sumrow"><div class="sum"><b>' + mh(tWeek) + '</b><span>This week</span></div><div class="sum"><b>' + mh(tFined) + '</b><span>Total fined</span></div>' +
+    (edit ? '<div class="sum"><b>' + mh(tOwing) + '</b><span>Owing</span></div>' : '') + '</div>';
 
   if(edit){
     const opts = '<option value="">Pick a player…</option>' + f.players.slice().sort(byName).map(p => '<option value="' + esc(p.id) + '"' + (p.id === finePid ? ' selected' : '') + '>' + esc(p.name) + '</option>').join('');
@@ -1159,17 +1251,19 @@ function renderFines(force){
       '<div class="row" style="margin-top:10px"><input type="text" id="rName" class="grow" placeholder="New reward" maxlength="40"><input type="number" id="rAmt" inputmode="decimal" step="0.5" min="0" placeholder="£" style="width:80px"><button class="btn sm" data-act="addType" data-kind="reward">Add</button></div></div></details>' +
       '<details class="fold" data-fkey="season"' + (fineOpen.season ? ' open' : '') + '><summary>New fines season</summary><div class="fold-body"><p class="muted small" style="margin:0 0 12px">Starts the fines list again from £0. The old season is kept safely in the database but is no longer shown.</p><button class="btn ghost full" data-act="newSeason">Start season ' + (f.season + 1) + '</button></div></details>';
   }
-  h += '<div class="section-title">Players · % of pot</div><div class="card" style="padding:4px 16px">';
+  h += '<div class="section-title">Players · tap a name for their fines</div><div class="card" style="padding:4px 16px">';
   h += rows.map(m => {
-    const pct = tColl > 0 ? Math.round(m.coll / tColl * 100) : 0;
+    const pct = edit ? (tColl > 0 ? Math.round(m.coll / tColl * 100) : 0) : (tFined > 0 ? Math.round(Math.max(0, m.net) / tFined * 100) : 0);
     const key = 'p:' + m.id;
     const list = m.ents.slice().sort((a,b) => (b.date||'').localeCompare(a.date||'')).map(e =>
       '<div class="erow"><div class="el"><div>' + esc(e.label) + '</div><div class="ed">' + esc(fmtDate(e.date)) + '</div></div>' +
       '<span class="ea ' + (e.amount < 0 ? 'neg' : 'pos') + '">' + (e.amount < 0 ? '−' : '') + money(Math.abs(e.amount)) + '</span>' +
-      (e.amount > 0 ? (edit ? '<button class="paidbtn' + (e.paid ? ' on' : '') + '" data-act="togglePaid" data-id="' + esc(e.id) + '">' + (e.paid ? 'Paid ✓' : 'Mark paid') + '</button>' : '<span class="pill' + (e.paid ? ' in' : '') + '">' + (e.paid ? 'Paid' : 'Owing') + '</span>') : '') +
+      (e.amount > 0 && edit && !e.paid && !e.toss ? '<button class="coinbtn" data-act="coin" data-id="' + esc(e.id) + '" aria-label="Double or quits">🪙</button>' : '') +
+      (e.amount > 0 ? (edit ? '<button class="paidbtn' + (e.paid ? ' on' : '') + '" data-act="togglePaid" data-id="' + esc(e.id) + '">' + (e.paid ? 'Paid ✓' : 'Mark paid') + '</button>' : '') : '') +
+      (false ? ('<span class="pill' + (e.paid ? ' in' : '') + '">' + (e.paid ? 'Paid' : 'Owing') + '</span>') : '') +
       (edit ? '<button class="linkbtn" data-act="delEntry" data-id="' + esc(e.id) + '" aria-label="Delete">✕</button>' : '') + '</div>').join('');
-    return '<details class="pf" data-fkey="' + esc(key) + '"' + (fineOpen[key] ? ' open' : '') + '><summary><div class="pf-main"><span class="pname">' + esc(m.name) + '</span><span class="pf-amt">' + mh(m.coll) + '</span></div>' +
-      '<div class="sbar"><i style="width:' + pct + '%"></i></div><div class="pf-sub"><span>' + pct + '% of pot</span><span>' + (m.owing > 0 ? 'Owes ' + mh(m.owing) : 'All paid') + '</span></div></summary>' +
+    return '<details class="pf" data-fkey="' + esc(key) + '"' + (fineOpen[key] ? ' open' : '') + '><summary><div class="pf-main"><span class="pname">' + esc(m.name) + '</span><span class="pf-amt">' + (edit ? '<span class="muted small" style="font-weight:500">Put in </span>' + mh(m.coll) : mh(m.net)) + '</span></div>' +
+      '<div class="sbar"><i style="width:' + pct + '%"></i></div><div class="pf-sub"><span>Fined ' + mh(m.net) + ' · This week ' + mh(m.week) + '</span>' + (edit ? '<span>' + (m.owing > 0 ? 'Owes ' + mh(m.owing) : 'All paid') + '</span>' : '') + '</div></summary>' +
       '<div class="pf-body">' + (list || '<div class="muted small">No fines yet.</div>') +
       (edit && m.owing > 0 ? '<button class="btn ghost sm full" style="margin-top:10px" data-act="payAll" data-pid="' + esc(m.id) + '">Mark everything paid (' + money(m.owing) + ')</button>' : '') + '</div></details>';
   }).join('') || '<div class="empty">No players yet.</div>';
@@ -1183,8 +1277,8 @@ function renderFines(force){
     const es = byDate[d]; let fi = 0, pa = 0;
     es.forEach(e => { fi += e.amount; if(e.amount > 0 && e.paid) pa += e.amount; });
     const key = 'w:' + d;
-    return '<details class="fold" data-fkey="' + esc(key) + '"' + (fineOpen[key] ? ' open' : '') + '><summary><span>' + esc(fmtDate(d)) + '</span><span class="muted small" style="margin-left:auto">' + mh(fi) + ' fined · ' + mh(pa) + ' paid</span></summary><div class="fold-body">' +
-      es.slice().sort((a,b) => a.name.localeCompare(b.name)).map(e => '<div class="erow"><div class="el"><b>' + esc(e.name) + '</b> · ' + esc(e.label) + '</div><span class="ea ' + (e.amount < 0 ? 'neg' : 'pos') + '">' + (e.amount < 0 ? '−' : '') + money(Math.abs(e.amount)) + '</span>' + (e.amount > 0 ? '<span class="pill' + (e.paid ? ' in' : '') + '">' + (e.paid ? 'Paid' : 'Owing') + '</span>' : '') + '</div>').join('') + '</div></details>';
+    return '<details class="fold" data-fkey="' + esc(key) + '"' + (fineOpen[key] ? ' open' : '') + '><summary><span>' + esc(fmtDate(d)) + '</span><span class="muted small" style="margin-left:auto">' + mh(fi) + ' fined' + (edit ? ' · ' + mh(pa) + ' paid' : '') + '</span></summary><div class="fold-body">' +
+      es.slice().sort((a,b) => a.name.localeCompare(b.name)).map(e => '<div class="erow"><div class="el"><b>' + esc(e.name) + '</b> · ' + esc(e.label) + '</div><span class="ea ' + (e.amount < 0 ? 'neg' : 'pos') + '">' + (e.amount < 0 ? '−' : '') + money(Math.abs(e.amount)) + '</span>' + (edit && e.amount > 0 ? '<span class="pill' + (e.paid ? ' in' : '') + '">' + (e.paid ? 'Paid' : 'Owing') + '</span>' : '') + '</div>').join('') + '</div></details>';
   }).join('') : '<div class="card empty"><b>No fines yet</b>Fines added by the editors will show here week by week.</div>';
 
   el.innerHTML = h;
@@ -1197,7 +1291,7 @@ function renderAll(){
 function applyChrome(){
   const tab = document.querySelector('nav.tabs button[data-tab="admin"]');
   if(tab){ tab.style.display = user ? '' : 'none'; const bd = tab.querySelector('.bdg'); if(bd) bd.remove(); }
-  if(!user && currentTab === 'admin') showTab('home');
+  if((!user && currentTab === 'admin') || currentTab === 'voting') showTab('home');
   const ft = $('#homeFoot');
   if(ft) ft.innerHTML = footHtml();
 }
@@ -1314,6 +1408,11 @@ document.addEventListener('click', async e => {
         if(await mutate(cur => { if(!cur.voting.ballots[idx]) return 'abort'; cur.voting.ballots.splice(idx, 1); if(who) delete cur.voting.voted[who]; })) toast('Vote removed');
       }); break;
     }
+    case 'coin': openCoin(b.dataset.id); break;
+    case 'coincall': coinToss(b.dataset.v); break;
+    case 'coinclose': coin = null; renderCoin(); renderFines(true); break;
+    case 'toggleFinesLock': if(!organiser) break; if(await mutate(cur => { cur.finesLocked = !cur.finesLocked; })) toast(league.finesLocked ? 'Pub Fines are visible to everyone' : 'Pub Fines are locked'); break;
+    case 'gotoFines': showTab('fines'); break;
     case 'openVoteAdmin': adminSection = 'voting'; showTab('admin'); renderAdmin(true); break;
     case 'openOrg': gateOpen = true; gateStep = 'organiser'; renderGate(true); applyChrome(); break;
     case 'voteNext': ballotStep++; renderVoting(); break;
@@ -1516,7 +1615,7 @@ document.addEventListener('keydown', e => {
 document.addEventListener('focusout', () => { setTimeout(() => {
   const ae = document.activeElement;
   if(pendingAdminRender && !(ae && $('#adminBody').contains(ae) && (ae.tagName === 'INPUT' || ae.tagName === 'SELECT'))) renderAdmin(true);
-  if(pendingFinesRender && !(ae && $('#adminBody').contains(ae) && (ae.tagName === 'INPUT' || ae.tagName === 'SELECT'))) renderFines(true);
+  if(pendingFinesRender && !(ae && $('#finesBody').contains(ae) && (ae.tagName === 'INPUT' || ae.tagName === 'SELECT'))) renderFines(true);
 }, 50); });
 
 function showTab(t){
@@ -1738,7 +1837,7 @@ function applyAuthUI(){
     tab.style.display = user ? '' : 'none';
     const bd = tab.querySelector('.bdg'); if(bd) bd.remove();
   }
-  if(!user && currentTab === 'admin') showTab('home');
+  if((!user && currentTab === 'admin') || currentTab === 'voting') showTab('home');
   const ft = $('#homeFoot');
   if(ft) ft.innerHTML = footHtml();
   renderGate(true); refreshPushState();
